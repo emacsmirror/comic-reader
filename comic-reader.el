@@ -1,4 +1,4 @@
-;;; comic-reader.el --- A comic reader mode.         -*- lexical-binding: t; -*-
+;;; comic-reader.el --- A comic reader mode         -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2026  Erica Lina Qi (Zenie) <EricaLinaQi@posteo.com>
 
@@ -10,7 +10,6 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; separator: -
 ;;
-
 ;; This program is free software; you can redistribute it and/or
 ;; modify it under the terms of the GNU General Public License as
 ;; published by the Free Software Foundation, either version 3 of
@@ -37,9 +36,36 @@
 ;; There will likely be more features, like save last position, but
 ;; that remains to be seen.
 
+;; As I have increased my understanding of how Archive-mode and Image-mode
+;; work together, I think this can be simplified. What is really needed
+;; is a comic-reader mode that does almost nothing, except hold that
+;; context in an Archive-mode. Then an image mode, that will ask for
+;; and display two images at a time and keeping them paired properly
+;; for a two page view. It should reuse it's two buffers. I think,
+;; but that is not how the mechanism works. It does at least seem
+;; to kill the old buffers. Maybe I should just let it. and somehow
+;; keep track of right and left, or first and second...
+
+;; I guess that'll be the first refactor once this is mostly working.
+;; It'll probably mostly be deleting things.
+
+;; One problem with the way next image works is that no one really
+;; keeps track of the position. It's all by regular expression.
+;; find the current file in the list, and move forward or back
+;; so many entries. Kill the display buffer and create a new one.
+;; It could be done, but I think it could be a poor experience.
+;; comic reader is specifically for cbz and cbr files. maybe it would
+;; be nice to display 2 consecutive images from a dired, or tar file,
+;; but thats not the same as reading a book. Especially not a graphic
+;; novel where alignment and matching of pages is really important.
+
+;; One thing I think could be nice is to populate imenu or speedbar
+;; so that a list of pages could be displayed to the side.
+
 ;;; Code:
 
 (require 'arc-mode)
+(require 'image-mode)
 
 (defvar comic-reader-pages
   "A list of page pairs to display.")
@@ -51,26 +77,101 @@
   "The last index visited in the pages list.")
 
 (defvar comic-reader-end-index 0
-  "The last pages pair in the list, this will include the back cover.")
+  "The last index, this will be the back cover.")
 
-(defvar comic-reader-left-buffer-name "*comic-reader-left*"
+(defvar comic-reader-archive-buffer nil
+  "The buffer of the archive and all the local variables we need.")
+
+(defvar comic-reader-archive-buffer-name nil
+  "The name of the archive buffer.")
+
+(defvar comic-reader-page-archive-buffer nil
+  "The archive buffer for the pages. Set locally in each page buffer.
+This allows the use the archive buffer for it's local functionality.
+It fulfills the same function as the `archive-mode's superior buffer in
+more normal circumstances.")
+
+(defvar comic-reader-left-buffer-name-fmt "*comic-reader-%s-left*"
   "The name of the left side page buffer.")
 
 (defvar comic-reader-left-buffer nil
   "The left side page buffer.")
 
-(defvar comic-reader-right-buffer-name "*comic-reader-right*"
+(defvar comic-reader-right-buffer-name-fmt "*comic-reader-%s-right*"
   "The name of the right side page buffer.")
 
 (defvar comic-reader-right-buffer nil
   "The right side page buffer.")
 
+(defvar comic-reader-left-page-left-margin 10
+  "The margin on the outside edge of the left page buffer.")
+
+(defvar comic-reader-right-page-right-margin 10
+  "The margin on the outside edge of the right page buffer.")
+
+
+;; Not sure how this is going to work yet. Need to
+;; figure it out first. Lots of Manga is still read from
+;; front to back, it's just the open pages that are read
+;; right to left.
 (defvar comic-reader-read-direction :left-to-right
   "Reader direction. :right-to-left or :left-to-right.
 for BD or Manga.")
 
-(defvar arc-mode-contents "?"
-  "The contents of the archive.")
+(defvar comic-reader-archive-file-name nil
+  "The filename associated with the archive buffer.")
+
+(defvar comic-reader-page-offset nil
+  "Shifts the page index to be even instead of odd. This allows
+for proper viewing if the archive has misaligned or missing
+pages such that the left and right pages are not properly matched.
+Can be toggled interactively.")
+
+(defvar comic-reader-left-page-alist
+  '(
+    ;; "\\*comic-reader-right.*\\*"
+
+    (display-buffer-reuse-window
+     display-buffer-in-previous-window
+     display-buffer-in-direction)
+
+    ;; (window-height . (lambda (win) (fit-window-to-buffer
+    ;;                            win
+    ;;                            (floor (frame-height) 3)
+    ;;                            (floor (frame-height) 4))))
+
+    ;; (side . left)
+    (direction . left)
+    ;; (window-height . 1)
+    ;; (window-width .  1.0)
+    ;; (window-parameters . ((split-window . #'ignore)))
+    )
+  "A display-alist to control the placement and size of the
+the left-page buffer window. The buffer is displayed with
+the function `display-buffer-in-direction'.")
+
+(defvar comic-reader-right-page-alist
+  '(
+    ;; "\\*comic-reader-right.*\\*"
+
+    (display-buffer-reuse-window
+     display-buffer-in-previous-window
+     display-buffer-in-direction)
+
+    ;; (window-height . (lambda (win) (fit-window-to-buffer
+    ;;                            win
+    ;;                            (floor (frame-height) 3)
+    ;;                            (floor (frame-height) 4))))
+
+    ;;(side . right)
+    (direction . right)
+    ;;(window-height . 1)
+    ;;(window-width .  1)
+    ;;(window-parameters . ((split-window . #'ignore)))
+    )
+  "A display-alist to control the placement and size of the
+the right-page buffer window. The buffer is displayed with
+the function `display-buffer-in-direction'.")
 
 ;; archive-files is the list of file-entry descriptors.
 ;; archive-get-descr aref with index to get the descriptor during
@@ -78,87 +179,52 @@ for BD or Manga.")
 
 ;; (aref archive-files index)
 
-;; The descr is where everything comes frome.
-
-;; (descr (archive-get-descr))
-;; (ename (archive--file-desc-ext-file-name descr))
-;; (iname (archive--file-desc-int-file-name descr))
-
-;; (archive-buffer (current-buffer))
-;; (arcdir default-directory)
-;; (archive (buffer-file-name))
-;; (arcname (file-name-nondirectory archive))
-;; (bufname (concat (file-name-nondirectory iname) " (" arcname ")"))
-;; (extractor (archive-name "extract"))
-
-;; (defsubst archive-name (suffix)
-;;   (intern (concat "archive-" (symbol-name archive-subtype) "-" suffix)))
-
-;; archive-subtype is set on mode init to the archive-type and is therefore
-;; the way everything switches to the proper functionality of each archive.
-
-;; (read-only-p (or archive-read-only
-;;                  view-p
-;;                  (string-match file-name-invalid-regexp ename)))
-;; (arcfilename (expand-file-name (concat arcname ":" iname)))
-;; (buffer (get-buffer bufname))
-;; (just-created nil)
-;; (file-name-coding archive-file-name-coding-system))
-
-end of the let...
-
-;; It might be, we can just call archive--extract-file
-;; with the extractor, archive and ename...
+;; The descriptors are for each file in the archive.
 
 ;; archive-extract-entry and archive-extract-file are what we need.
 ;; and we work with the list of archive-files. It should be simpler
 ;; than what archive-mode is doing. we have two display buffers we
 ;; are reusing. We will always be using the same archive, arcname, and buffers.
 
+;; We are short circuiting the connection between the image and the archive.
+;; we have the list of descriptors, and we over-ride the next and prev of
+;; image-mode with our own. So archive-next-file-displayer is never used.
+;; we just go to the next index and call this function.
+
+;; This is the monster. Based on arc-mode-extract-file
 (defun comic-reader-extract (descriptor buffer-name)
-  "Extract the archive entry identified by DESCRIPTOR.
+  "Extract the archive entry identified by DESCRIPTOR into BUFFER-NAME.
 
-Descriptors are a list of files that are put into `archive-files'
-variable when an archive is loaded. Comic reader then arranges the
-`archive-files' into pairs of pages in `comic-reader-pages'. Displaying a pair of
-pages is just a matter of switching to the correct buffers and calling
-this function with the descriptor desired.
+The descriptor is a file descriptor from `archive-files'.
+The BUFFER-NAME is the target buffer for the image to be inserted.
 
-Extracts the entry into the active buffer.
-  (interactive (list nil last-input-event) archive-mode)"
-  (if event (posn-set-point (event-end event)))
-  (let* ((view-p (eq other-window-p 'view))
-         (ename (archive--file-desc-ext-file-name descriptor))
+`Archive-files' is a list of Descriptors describing the files in the
+archive."
+
+  (let* ((ename (archive--file-desc-ext-file-name descriptor))
          (iname (archive--file-desc-int-file-name descriptor))
-         (archive-buffer (current-buffer))
+         ;; ;; What to do here. Do we have the archive buffer?
+         ;; We shouldn't need it. We passed in the descriptor.
+         ;; The target buffer needs it. But we put it there when
+         ;; we created it and we reuse them.
+         ;; (archive-buffer (current-buffer))
+
          (arcdir default-directory)
 
-         ;; Need to get these and stash them on startup.
-         (archive (buffer-file-name))   ;; <-----------------not good.
+         ;; We know our archive name.
+         (archive comic-reader-archive-file-name)
 
          (arcname (file-name-nondirectory archive))
 
-         ;; we have bufnames. maybe it should be passed in.
-         ;; we could dynamically name them after <file>-left, <file>-right.
-
          ;;(bufname (concat (file-name-nondirectory iname) " (" arcname ")"))
 
-         ;; this builds the extractor name for the archive type.
+         ;; this builds the extractor function name for the archive type.
          (extractor (archive-name "extract"))
 
          ;; Members with file names which aren't valid for the
          ;; underlying filesystem, are treated as read-only.
          (read-only-p (or archive-read-only
-                          view-p
-                          (string-match file-name-invalid-regexp ename)))
-
-         (arcfilename (expand-file-name (concat arcname ":" iname)))
-
-         ;; cool, we just pass our name in.
-         (buffer (get-buffer buffer-name))
-
-         (just-created nil)
-         (file-name-coding archive-file-name-coding-system))
+                          (string-match file-name-invalid-regexp ename))))
 
     ;; do the work.
     ;; check to see if it's remote.
@@ -166,157 +232,224 @@ Extracts the entry into the active buffer.
         (and (local-variable-p 'tar-archive-from-tar)
              (setq archive-remote tar-archive-from-tar)))
 
-    ;; Make sure the buffer file name matches the arc-filename.
-    ;; I think we don't need it.
-    (if (and buffer
-             (string= (buffer-file-name buffer) arcfilename))
-        nil
+    ;; Put it in our left or right buffer.
+    (with-current-buffer buffer-name
+      ;; (setq default-directory arcdir)
 
-      ;; don't need.
-      (setq archive (archive-maybe-copy archive))
-      (setq bufname (generate-new-buffer-name bufname))
-      (setq buffer (get-buffer-create bufname))
-      (setq just-created t)
+      ;; Image buffers have read-only properties.
+      ;; This was tricky to find. I might be cheating
+      ;; It is so we can reuse the same two buffers.
+      (let ((inhibit-read-only t)) (erase-buffer))
 
-      ;; lots of unecessary buffer stuff, probably.
-      (with-current-buffer buffer
-        (setq buffer-file-name arcfilename)
-        (setq buffer-file-truename
-              (abbreviate-file-name buffer-file-name))
-        ;; Set the default-directory to the dir of the superior buffer.
-        (setq default-directory arcdir)
-        (setq-local archive-superior-buffer archive-buffer)
-        (add-hook 'write-file-functions #'archive-write-file-member nil t)
-        (setq archive-subfile-mode descr)
-        (setq archive-file-name-coding-system file-name-coding)
+      ;; Finally extract it.
+      (if (null (archive--extract-file extractor archive ename))
 
-        ;; Finally extract it.
-        (if (and
-             (null (archive--extract-file extractor archive ename))
-             just-created)
+          ;; Error handling. I don't know if this makes sense at the
+          ;; moment. It might be that we can take step back and
+          ;; integrate with archive mode more properly. Then we
+          ;; can let it do more work, and allow us to have archives
+          ;; of comics that we could recursively browse.
 
-            ;; Error handling.
-            (progn
-              (set-buffer-modified-p nil)
-              (kill-buffer buffer))
+          (progn
+            (set-buffer-modified-p nil)
+            ;; dont kill our page buffer.
+            ;;(kill-buffer buffer))
 
-          ;; Buffer stuff mostly. seems ok.
-          ;; have to check each thing out.
-          (archive-try-jka-compr)     ;Pretty ugly hack :-(
-          (archive-set-buffer-as-visiting-file ename)
-          (goto-char (point-min))
-          (rename-buffer bufname)
-          (setq buffer-read-only read-only-p)
-          (setq buffer-undo-list nil)
-          (set-buffer-modified-p nil)
-          (setq buffer-saved-size (buffer-size))
-          (normal-mode)
+            ;; It's going to try to uncompress the entry
+            ;; and load it. An archive in the archive.
 
+            ;; This is for automatic-compression mode.
+            ;; If a file in an archive is compressed
+            ;; this uncopresses it. I don't think this applies
+            ;; to image files but I could be wrong.
+            ;; I suppose it doesn't hurt to leave it here.
+            ;;------------------------------------------------
+            (archive-try-jka-compr)     ;Pretty ugly hack :-(
+            (archive-set-buffer-as-visiting-file ename)
+            (goto-char (point-min))
+            ;; (rename-buffer bufname)  We don't want that.
+            ;;(setq buffer-ead-only read-only-p)
+            (setq buffer-undo-list nil)
+            (set-buffer-modified-p nil)
+            (setq buffer-saved-size (buffer-size)))
 
-          ;; Just in case an archive occurs inside another archive.
-          (when (derived-mode-p 'archive-mode)
-            (setq archive-remote t)
-            (if read-only-p (setq archive-read-only t))
-            ;; We will write out the archive ourselves if it is
-            ;; part of another archive.
-            (remove-hook 'write-contents-functions #'archive-write-file t))
-          (run-hooks 'archive-extract-hook)
-          (if archive-read-only
-              (message "Note: altering this archive is not implemented."))))
-      (archive-maybe-update t))
-
-    ;; more buffer manipulation. Need some of it maybe.
-    ;; don't need view-p stuff.
-    ;; I think we can switch to buffer as we wish.
-    (or (not (buffer-name buffer))
-        (cond
-         (view-p
-          (view-buffer buffer (and just-created 'kill-buffer-if-not-modified)))
-         ((eq other-window-p 'display) (display-buffer buffer))
-         (other-window-p (switch-to-buffer-other-window buffer))
-         (t (switch-to-buffer buffer))))))
+        ;; We don't want normal mode. We need comic-reader-page-mode
+        ;;(normal-mode)
+        (comic-reader-page-mode))
+      (archive-maybe-update t))))
 
 ;; Archive mode behaves like a directory.
 ;; when an image is loaded from it, image-mode is the mode
 ;; the image will have.
 ;; Image mode next and previous requests the next alphabetic file
 ;; from the directory buffer it came from, which can be an archive.
+;; It can do this because it is given a superior-buffer which is the
+;; the archive buffer.
 
 ;; Comic reader is specifically for .cbz and cbr files. I don't think
 ;; it needs to work for directories and what not
 
-;; Comic-reader mode is basically archive-mode that reorganizes the file
-;; descriptors into page pairs and then opens them as pairs into two
-;; side by side buffers. These side by side buffers are in comic-reader-pages-mode
-;; which is an image-mode which only knows how to communicate with
-;; comic-reader for it's files. So next and previous etc, are stupid,
-;; they only know comic-reader.
+;; If we could just pass in an index and target buffer for the file we
+;; wanted, that could eliminate a lot if this up here. I think that
+;; could be simpler. Or maybe it is exactly the same... Still
+;; getting to know this thing with no comments or docstrings.
+;; Learning more about how image mode works would help.
+
+(add-to-list 'auto-mode-alist '("\\.\\(cbr\\)\\'" . comic-reader-mode))
+(add-to-list 'auto-mode-alist '("\\.\\(cbz\\)\\'" . comic-reader-mode))
 
 (define-derived-mode comic-reader-mode
   archive-mode
-  "Comic-reader"
-  "A comic book and Bande Dessinée reader mode.
+  "comic-reader"
+  "A comic book, manga, and Bande Dessinée reader mode.
 For reading .cbz and .cbr files."
+  (comic-reader-initialize))
 
-  (archive-mode)
-  (comic-reader-initialize)
-  ;; Create and load pager buffers.
-  ;; Set mode to comic-reader-page-mode
-  )
+;; Need a keymap with quit and open to visit pages.
+;; just in case someone ends up in the comic-reader buffer.
+(define-keymap :keymap comic-reader-mode-map
+  "q" #'comic-reader-quit)
+
 
 (define-derived-mode comic-reader-page-mode
   image-mode
-  "Comic-reader-pages"
-  "An image mode that shows 2 buffers at a time.
+  "comic-reader-page"
+  "An image mode for use with comic reader mode.
 In order to display consecutive pages side by side.
-For reading .cbz and .cbr files."
-  )
+For reading .cbz and .cbr files.")
 
-(archive-mode)
-(comic-reader-initialize)
-;; Create and load pager buffers.
-;; Set mode to comic-page-mode
-)
-
+(define-keymap :keymap comic-reader-page-mode-map
+  "n" #'comic-reader-page-next
+  "p" #'comic-reader-page-prev
+  "j b" #'comic-reader-page-goto-beginning
+  "j e" #'comic-reader-page-goto-end
+  "j g" #'comic-reader-page-goto
+  "q" #'comic-reader-page-quit
+  "C-c C-o" #'comic-reader-page-toggle-page-offset)
 
 (defun comic-reader-create-buffers ()
-  "Create the two page buffers."
-  (setq comic-reader-left-buffer
-        (get-buffer-create comic-reader-left-buffer-name))
-  (setq comic-reader-right-buffer
-        (get-buffer-create comic-reader-right-buffer-name)))
+  "Create the two page buffers.
+Sets their margins. Also sets the archive-buffer so that the image
+buffer can ask the comic-reader to do things like paging. This is the
+equivalent to Archive-mode's superior buffer variable."
+  ;; Hopefully we can set the margins and the images
+  ;; will resize accordingly. Then it can just be a setting.
+
+  ;; Have to get a local var so we can put it
+  ;; in the other buffers.
+  (let ((arc-buffer comic-reader-archive-buffer))
+    (setq comic-reader-left-buffer
+          (get-buffer-create comic-reader-left-buffer-name))
+    (setq comic-reader-right-buffer
+          (get-buffer-create comic-reader-right-buffer-name))))
+
+(defun comic-reader-set-buffers-local ()
+  "Set the needed local vars in the two page buffers.
+Sets their margins. Also sets the archive-buffer so that the image
+buffer can ask the comic-reader to do things like paging. This is the
+equivalent to Archive-mode's superior buffer variable.
+
+This has to be done late, otherwise they will get erased."
+  ;; Hopefully we can set the margins and the images
+  ;; will resize accordingly. Then it can just be a setting.
+
+  ;; Have to get a local var so we can put it
+  ;; in the other buffers.
+  (let ((arc-buffer comic-reader-archive-buffer))
+    (with-current-buffer comic-reader-left-buffer
+      (setq-local left-margin-width 20
+                  right-margin-width 0
+                  comic-reader-page-archive-buffer arc-buffer))
+
+    (with-current-buffer comic-reader-right-buffer
+      (setq-local left-margin-width 0
+                  right-margin-width 20
+                  comic-reader-page-archive-buffer arc-buffer))))
 
 (defun comic-reader-initialize ()
   "Initialize the mode.
-Load the page list and create the page buffers."
-  (comic-reader-load-images-into-pages)
+Keeping track of everything that will be needed.
+
+Create the page buffers and display the covers."
+
+  (setq-local comic-reader-archive-file-name (buffer-file-name)
+              comic-reader-archive-name (file-name-nondirectory
+                             comic-reader-archive-file-name)
+              comic-reader-archive-buffer (current-buffer)
+              comic-reader-buffer-name (buffer-name (current-buffer))
+              comic-reader-end-index (1- (length archive-files))
+              comic-reader-left-buffer-name
+              (format comic-reader-left-buffer-name-fmt
+                      comic-reader-archive-name)
+              comic-reader-right-buffer-name
+              (format comic-reader-right-buffer-name-fmt
+                      comic-reader-archive-name))
   (comic-reader-create-buffers)
   (comic-reader-display-covers))
 
-;; This is the place to load the last visited page...
-(defun comic-reader-load-images-into-pages ()
-  "Load the contents of the archive into a list of paired pages.
-Puts the first and last images as the first pair in the list."
-  ;; load the archive contents into our pages list.
-  (let* ((covers (list (car arc-mode-contents)
-                       (car (last arc-mode-contents))))
-         (pages (append covers
-                        (seq-split (cdr arc-mode-contents) 2))))
-
-    (setq comic-reader-pages pages)
-    (setq comic-reader-end-index (length comic-reader-pages))))
-
 (defun comic-reader-load-page-buffers (index)
-  "Load the pages at INDEX into the page buffers.")
+  "Load the pages at INDEX into the page buffers.
+
+The index passed in should be normalized to be zero or odd. It will
+be the page index for the left side.
+
+We pass the buffer-names for extract to put the images because all of
+this data is local to the current archive buffer."
+
+  (let* ( (right-page-index (if (= index 0)
+                                comic-reader-end-index
+                              (1+ index)))
+          ;; If we went past the back cover, show the front.
+          (right-page-index (if (> right-page-index comic-reader-end-index) 0
+                              right-page-index))
+
+          (left-descriptor (aref archive-files index))
+          (right-descriptor (aref archive-files right-page-index)))
+
+    (comic-reader-extract left-descriptor (buffer-name comic-reader-left-buffer))
+    (comic-reader-extract right-descriptor (buffer-name comic-reader-right-buffer))
+    ;; set the margins and the archive-buffer name.
+    (comic-reader-set-buffers-local)
+    ;; display the buffers
+    (display-buffer-in-direction comic-reader-right-buffer comic-reader-right-page-alist)
+    ;; (display-buffer-in-direction comic-reader-left-buffer comic-reader-left-page-alist)
+    (switch-to-buffer comic-reader-left-buffer nil t)))
 
 (defun comic-reader-display-covers ()
   "Display the first page pair in the list."
   (comic-reader-display-pages 0))
 
+;; This could be wrong, depending on where the pages start.
+;; If the inside of the covers are there, it's all good.
+;; but what if it needs to be shifted one page to the left or
+;; right?.  Need to provide a way to do that.
+
+(defun comic-reader-normalize-index (index)
+  "Normalize INDEX to be 0 or odd.
+Index refers to the page displayed on the left.
+So it should be 0 or odd."
+  (let* ((index (if (> index comic-reader-end-index)
+                    comic-reader-end-index
+                  index))
+         (index (if (< index 0) 0 index))
+         (is-odd (when (mod index 2) t))
+         ;; if a page-offset is needed, ie, odd pages on the left
+         ;; isn't matching up correctly.
+         (is-odd (if comic-reader-page-offset
+                     (not is-odd)
+                   is-odd))
+         (covers (when (= index 0)))
+         (index (if (or covers is-odd)
+                    index
+                  (1- index))))
+    index))
+
 (defun comic-reader-display-pages (&optional pages-index)
   "Display the pages pair at PAGES-INDEX.
 Uses `comic-reader-current-index' by default."
-  (let ((index (or pages-index comic-reader-current-index)))
+  (let ((index (comic-reader-normalize-index
+                (or pages-index
+                    comic-reader-current-index))))
     (when (not (= index comic-reader-current-index))
       (comic-reader-set-current index))
     (comic-reader-load-page-buffers index)))
@@ -326,35 +459,121 @@ Uses `comic-reader-current-index' by default."
   (setq comic-reader-last-index comic-reader-current-index)
   (setq comic-reader-current-index index))
 
-(defun comic-reader-next-page ()
-  "When display the next two pages in the page list."
+
+;;-------------------------------- Keybind functions.
+
+;; open should kill any page buffers it has and start
+;; over from scratch with the current file.
+(defun comic-reader-open (index)
+  "Open the pages corresponding to index.
+
+Kills the current pages buffers and loads the new
+pages corresponding to the file descriptor at index"
+  nil)
+
+(defun comic-reader-toggle-page-offset ()
+  "Turn the page-offset value on and off.
+For when odd pages on the left isn't matching
+up with the pages on the right."
+  (interactive)
+  (setq-local comic-reader-page-offset (not comic-reader-page-offset))
+  (comic-reader-display-pages))
+
+;; These are not necessary, they could be combined into
+;; the pages functions. But if we ever want to have
+;; a three pane system. These would allow it all
+;; to work from a list of contents...
+
+(defun comic-reader-next ()
+  "Display the next two pages in the page list."
   (interactive)
   (comic-reader-display-pages (1+ comic-reader-current-index)))
 
-(defun comic-reader-prev-page ()
-  "When display the next two pages in the page list."
+(defun comic-reader-prev ()
+  "Display the next two pages in the page list."
   (interactive)
   (comic-reader-display-pages (1- comic-reader-current-index)))
 
-(defun comic-reader-goto-page (index)
+(defun comic-reader-goto (index)
   "Go to the pages at INDEX.
 Sets the current-index accordingly"
-  (comic-reader-set-current index)
+  (interactive)
+  (comic-reader-set-current (comic-reader-normalize index))
   (comic-reader-display-pages))
 
 (defun comic-reader-goto-beginning ()
   "Display the first two pages after the cover in the page list."
   (interactive)
-  (comic-reader-goto-page 0))
+  (comic-reader-goto-page 1))
 
 (defun comic-reader-goto-end ()
-  "When display the last two pages before the cover in the page list."
+  "Display the last two pages in the page list."
   (interactive)
   (comic-reader-goto-page comic-reader-last-index))
 
 (defun comic-reader-quit ()
+  "Quit and close all buffers and their windows."
+  (interactive)
+  (when (get-buffer comic-reader-left-buffer-name)
+    (with-current-buffer comic-reader-left-buffer
+      (kill-buffer-and-window)))
+  ;; These two had the same window from find or dired...
+  (when (get-buffer comic-reader-right-buffer-name)
+    (kill-buffer comic-reader-right-buffer))
+  (kill-buffer (current-buffer)))
+
+;; For pages-mode.
+;; These need to use with-current-buffer using the archive buffer.
+
+(defun comic-reader-page-toggle-page-offset ()
+  "Turn the page-offset value on and off.
+For when odd pages on the left isn't matching
+up with the pages on the right."
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (comic-reader-toggle-page-offset)))
+
+(defun comic-reader-page-next ()
+  "Display the next two pages in the page list."
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (comic-reader-next)))
+
+(defun comic-reader-page-prev ()
+  "Display the next two pages in the page list."
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (comic-reader-prev)))
+
+(defun comic-reader-page-goto (index)
+  "Go to the pages at INDEX.
+Sets the current-index accordingly"
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (comic-reader-goto (index))))
+
+(defun comic-reader-page-goto-beginning ()
+  "Display the first two pages after the cover in the page list."
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (comic-reader-goto-beginning)))
+
+(defun comic-reader-page-goto-end ()
+  "Display the last two pages in the page list."
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (comic-reader-goto-end)))
+
+(defun comic-reader-page-quit ()
   "Quit and close all buffers."
-  (interactive))
+  (interactive)
+  (with-current-buffer comic-reader-page-archive-buffer
+    (with-current-buffer comic-reader-left-buffer
+      (kill-buffer-and-window))
+    ;; These two had the same window from find or dired...
+    (kill-buffer comic-reader-right-buffer)
+    ;; kill the archive/comic-reader buffer.
+    (kill-buffer comic-reader-buffer-name)))
 
 (provide 'comic-reader)
 ;;; comic-reader.el ends here

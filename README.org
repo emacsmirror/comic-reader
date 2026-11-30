@@ -1,7 +1,56 @@
 * comic-reader
-nil
+A bande dessinée and comic book reader for books in *cbz* and *cbr* format.
+
 ** Introduction
+
+It is already possible to read cbz and cbr files, and flip through their
+pages using Emacs =archive-mode= which automatically uses =image-mode= for
+each page.
+
+*** Using Archive-mode
+
+This can already be done automatically to allow browsing directories of
+bande-dessinée with dired. The following will associate =archive-mode=
+with all *cbz* and *cbr* files.  Note: for *cbr* files the operating system must
+have =unarchiver= or an equivalent package installed.
+
+#+begin_src elisp
+(add-to-list 'auto-mode-alist '("\\.\\(cbr\\)\\'" . archive-mode))
+(add-to-list 'auto-mode-alist '("\\.\\(cbz\\)\\'" . archive-mode))
+#+end_src
+
+*** Comic Reader has 2 pages.
+
+The primary difference is that comic reader displays two pages instead
+of one at a time. It starts a new book with the front and back cover,
+and then proceeds with left and right pages until the back cover.
+
+=Comic-reader= has two modes, =Comic-reader-mode= derived from
+=archive-mode= and =comic-reader-page-mode= derived from =image mode=.
+
+Comic reader automatically displays two pages side by side, each in
+=comic-reader-page-mode= which over-rides the next and
+previous pages in image mode to communicate directly with
+=Comic-reader-mode=.
+
 ** Overview
+** Installation
+
+Comic-reader can be found here.  [[https://codeberg.org/ZeniesQis/comic-reader.git]].
+I don't use Use-package, but I'm sure you know how to use it to get packages from
+remote repositories using =package-vc= or =straight= or whatever you like to use.
+
+I use =package-vc-install= and =package-vc-upgrade= semi-directly in my
+Emacs configuration.
+
+Once installed, if you don't use =use-package= You'll need a require. That
+will set comic-reader as the mode for *cbr* and *cbz* files so it will
+automatically be used to view them.
+
+#+begin_src elisp
+(require 'comic-reader)
+#+end_src
+
 ** Configuration
 ** Modes
 ** Functions
