@@ -432,13 +432,15 @@ So it should be 0 or odd."
                     comic-reader-end-index
                   index))
          (index (if (< index 0) 0 index))
-         (is-odd (when (mod index 2) t))
+
+         (is-odd (not (= 0 (mod index 2))) )
          ;; if a page-offset is needed, ie, odd pages on the left
          ;; isn't matching up correctly.
          (is-odd (if comic-reader-page-offset
                      (not is-odd)
                    is-odd))
-         (covers (when (= index 0)))
+         (covers  (= index 0))
+         ;; subtract one, if its pointing at the right side page.
          (index (if (or covers is-odd)
                     index
                   (1- index))))
@@ -487,12 +489,12 @@ up with the pages on the right."
 (defun comic-reader-next ()
   "Display the next two pages in the page list."
   (interactive)
-  (comic-reader-display-pages (1+ comic-reader-current-index)))
+  (comic-reader-display-pages (+ 2 comic-reader-current-index)))
 
 (defun comic-reader-prev ()
   "Display the next two pages in the page list."
   (interactive)
-  (comic-reader-display-pages (1- comic-reader-current-index)))
+  (comic-reader-display-pages (- comic-reader-current-index 2)))
 
 (defun comic-reader-goto (index)
   "Go to the pages at INDEX.
