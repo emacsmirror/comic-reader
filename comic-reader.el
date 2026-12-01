@@ -91,7 +91,7 @@ This allows the use the archive buffer for it's local functionality.
 It fulfills the same function as the `archive-mode's superior buffer in
 more normal circumstances.")
 
-(defvar comic-reader-left-buffer-name-fmt "*comic-reader-%s-left*"
+(defvar comic-reader-left-buffer-name-fmt "*comic-reader-left-%s*"
   "The string format to name the left side page buffer.")
 
 (defvar comic-reader-left-buffer-name nil
@@ -100,7 +100,7 @@ more normal circumstances.")
 (defvar comic-reader-left-buffer nil
   "The left side page buffer.")
 
-(defvar comic-reader-right-buffer-name-fmt "*comic-reader-%s-right*"
+(defvar comic-reader-right-buffer-name-fmt "*comic-reader-right-%s*"
   "The string format to name the right side page buffer.")
 
 (defvar comic-reader-right-buffer-name nil
@@ -446,19 +446,10 @@ So it should be 0 or odd."
   (let* ((index (if (> index comic-reader-end-index)
                     comic-reader-end-index
                   index))
-         (index (if (< index 0) 0 index))
 
-         (is-odd (not (= 0 (mod index 2))) )
-         ;; if a page-offset is needed, ie, odd pages on the left
-         ;; isn't matching up correctly.
-         (is-odd (if comic-reader-page-offset
-                     (not is-odd)
-                   is-odd))
-         (covers  (= index 0))
-         ;; subtract one, if its pointing at the right side page.
-         (index (if (or covers is-odd)
-                    index
-                  (1- index))))
+         ;; wrap around at ends.
+         (index (if (= index comic-reader-end-index) 0 index))
+         (index (if (< index 0) (- comic-reader-end-index 2) index)))
     index))
 
 (defun comic-reader-display-pages (&optional pages-index)
@@ -501,6 +492,8 @@ For when odd pages on the left isn't matching
 up with the pages on the right."
   (interactive)
   (setq-local comic-reader-page-offset (not comic-reader-page-offset))
+  (comic-reader-set-current (if comic-reader-page-offset (1- comic-reader-current-index)
+                  (1+ comic-reader-current-index)))
   (comic-reader-display-pages))
 
 ;; These are not necessary, they could be combined into
@@ -511,12 +504,14 @@ up with the pages on the right."
 (defun comic-reader-next ()
   "Display the next two pages in the page list."
   (interactive)
-  (comic-reader-display-pages (+ 2 comic-reader-current-index)))
+  (comic-reader-display-pages (if (= 0 comic-reader-current-index) 1
+                    (+ 2 comic-reader-current-index ))))
 
 (defun comic-reader-prev ()
   "Display the next two pages in the page list."
   (interactive)
-  (comic-reader-display-pages (- comic-reader-current-index 2)))
+  (comic-reader-display-pages (if (= comic-reader-current-index 1) 0
+                    (- comic-reader-current-index 2))))
 
 (defun comic-reader-goto (index)
   "Go to the pages at INDEX.

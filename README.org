@@ -35,23 +35,29 @@ previous pages in image mode to communicate directly with
 
 ** Overview
 
-Comic reader automatically loads the first and last files in the archive
-when the mode is turned on. The comic-reader/archive buffer remains in
-the background. The two page buffers know their parent buffer, all
-comic-reader functions switch to their parent buffer to execute. The
-comic-reader mode keeps a current index and accesses the file descriptor
-list directly. This is very different than the normal communication used
-by archive-mode and image-mode. Image mode gives a regular expression to
-the archive to find the next one. While this works, it would be messy to
-keep control over the page position in the archive.
+Comic-reader is basically =archive-mode=. But rather than displaying
+the initial archive file list buffer, it immediately opens two new buffers
+one for the left page and one for the right. These pages initially have
+the first and last images in the buffers which are, with some reasonable
+consistency, the front and back covers of the book.
 
+The comic-reader/archive buffer remains in the background. The two page
+buffers know their parent buffer, all comic-reader functions switch to
+their parent buffer to execute. The comic-reader mode keeps a current
+index and accesses the file descriptor list directly. This is very
+different than the normal communication used by archive-mode and
+image-mode. Image mode gives a regular expression to the archive to find
+the next one. While this works, it would be messy to keep control over
+the page position in the archive while also displaying the two adjacent pages
+which belong to each other.
 
 *** Page buffers
 
 There are two page buffers which are reused on each page turn. This is also
-very different from the archive-mode and image-mode mechanisim.
+very different from the archive-mode and image-mode mechanisim which creates
+a new buffer for every image.
 
-It doesn't actually matter which one is focused as they both call functions on
+It doesn't actually matter which page is focused as they both call functions on
 the comic-reader-mode.  Quiting either of them will kill all three buffers.
 
 ** Installation
@@ -85,17 +91,43 @@ Otherwise, all you might need is a require if you are not using =use-package=.
 (setq comic-reader-right-page-right-margin 5)
 #+end_src
 
-Another variable which you might want to modify are
-=comic-reader-right-page-alist=.  The right page is displayed
-using =display-buffer-in-direction= which uses this alist to
-determine how to display it.
+** Display of the pages
 
-The =comic-reader-left-page-alist= is currently unused as it is simply
-switched to from the comic-reader buffer.
+This is working reasonably, if you start with a single buffer or have a
+large screen. Things get very cramped on my little screen if I have 2
+windows to start. Comic-reader creates sub-windows from it's original,
+which means there just isn't enough space when there is already another
+window using half the screen.
 
-Alternatively you may want to add entries to your own
+More experimentation of how to display the windows is needed, but it
+does work reasonably given the space. I think that a good display buffer
+alist could fix this completely, but that is a rather personal thing for
+a package to be setting.
+
+It might be that a display-buffer-alist entry could be written which
+could be then opted in or used as an example.
+
+*** Display-buffer-alist
+
+Comic-reader has a display-buffer-alist for each of the two pages.
+Only the left page alist is current used by the function
+=display-buffer-in-direction=. The left page is displayed with
+=switch-to-buffer= so that it reuses the current window, which is
+the =comic-reader-buffer=.
+
+In any case another variable which you might want to modify are
+=comic-reader-right-page-alist=.
+
+If you like using =display-buffer-alist=  you may want to add entries to your own
 =display-buffer-alist= to better control how the windows are displayed.
 
+**** Buffer name formats
+
+The format of the page buffer names can be changed using the variables
+=comic-reader-left-buffer-name-fmt= and
+=comic-reader-right-buffer-name-fmt=. By default they are of the form, in
+left and right versions; =*comic-reader-left-<archive-name>*=
+which should make for easy regular expressions in the =display-buffer-alist=.
 
 ** Modes
 
@@ -108,22 +140,23 @@ All that comic-reader actually does is stash away a few variables
 and create two new page buffers.  The basic functionality is just keeping
 a current index and putting images in the page buffers.
 
-To do that it has it's own version =archive-mode-extract= which doesn't care
-about the buffer, or creating new buffers. It uses it's index to pull the file
-descriptors directly from the =archive-files= list.  It then extracts directly into
-the buffer name it was given.
+To do that it has it's own version =archive-mode-extract= which doesn't
+care about the buffer, or creating new buffers. It uses it's index to
+pull the file descriptors directly from the =archive-files= list. It then
+extracts directly into the buffer name it was given.
 
 *** comic-reader-page
 
-The =Comic-reader-page-mode= is an =image-mode= with different navigation functions.
-These functions use a locally defined variable, =comic-reader-page-buffer-name= to
-execute their functions in the context of the =comic-reader-buffer=.  Otherwise the
-original =image-mode= is left intact.
+The =Comic-reader-page-mode= is an =image-mode= with different navigation
+functions. These functions use a locally defined variable,
+=comic-reader-page-buffer-name= to execute their functions in the context
+of the =comic-reader-buffer=. Otherwise the original =image-mode= is left
+intact.
 
 **** File association is broken for now.
 
-The fact that comic-reader has short-circuited the mechanism between the
-image and it's file, means that some image-mode functions are not happy.
+The fact that =comic-reader= has short-circuited the mechanism between the
+image and it's file, means that some =image-mode= functions are not happy.
 This should not be difficult to fix, but requires a bit of glue so that
 the same functionality can use the comic-reader's file descriptor rather
 than searching the buffer with a regex.
@@ -134,6 +167,14 @@ The functions added are just navigation so far. There are two versions.
 The original =comic-reader-= functions, and the =comic-reader-page-=
 which just call the comic-reader flavors.
 
+One special function is =comic-reader-toggle-offset=. Although comic
+archives are usually consistent, it is possible that an image is missing
+somewhere along the way or that there is an extra one. This function offsets
+the index so that even numbered index pages are on the left instead of
+the right. I don't expect this will be used often, but it's important to have
+it if the pages are not paging correctly.
+
+- toggle-offset
 - next
 - prev
 - goto-beginning
@@ -144,8 +185,8 @@ which just call the comic-reader flavors.
 ** Summary
 
 Comic reader is super simple, but it does what it needs to. Browsing my
-Bande Dessinée with Dired and reading all the =.cbz= and =.cbr= files is a
-pleasure with comic-reader.
+Bande Dessinée with Dired and reading =.cbz= and =.cbr= files is a
+pleasure.
 
 It will also be fantastic for image manipulation once all the image-mode
-functionality wired up to the comic-reader-page-mode.
+functionality is wired up to the comic-reader-page-mode.
