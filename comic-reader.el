@@ -521,8 +521,8 @@ up with the pages on the right."
 (defun comic-reader-goto (index)
   "Go to the pages at INDEX.
 Sets the current-index accordingly"
-  (interactive)
-  (comic-reader-set-current (comic-reader-normalize index))
+  (interactive "n goto page: ")
+  (comic-reader-set-current (comic-reader-normalize-index index))
   (comic-reader-display-pages))
 
 (defun comic-reader-goto-beginning ()
@@ -572,9 +572,9 @@ up with the pages on the right."
 (defun comic-reader-page-goto (index)
   "Go to the pages at INDEX.
 Sets the current-index accordingly"
-  (interactive)
+  (interactive "n goto page: ")
   (with-current-buffer comic-reader-page-archive-buffer
-    (comic-reader-goto (index))))
+    (comic-reader-goto index)))
 
 (defun comic-reader-page-goto-beginning ()
   "Display the first two pages after the cover in the page list."
