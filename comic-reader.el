@@ -92,12 +92,18 @@ It fulfills the same function as the `archive-mode's superior buffer in
 more normal circumstances.")
 
 (defvar comic-reader-left-buffer-name-fmt "*comic-reader-%s-left*"
+  "The string format to name the left side page buffer.")
+
+(defvar comic-reader-left-buffer-name nil
   "The name of the left side page buffer.")
 
 (defvar comic-reader-left-buffer nil
   "The left side page buffer.")
 
 (defvar comic-reader-right-buffer-name-fmt "*comic-reader-%s-right*"
+  "The string format to name the right side page buffer.")
+
+(defvar comic-reader-right-buffer-name nil
   "The name of the right side page buffer.")
 
 (defvar comic-reader-right-buffer nil
@@ -305,11 +311,22 @@ archive."
 For reading .cbz and .cbr files."
   (comic-reader-initialize))
 
+;; I was hoping this would tell Meow to switch to motion state.
+;; But it doesn't actually do that in archive-mode either.
+;; I've entered an issue on meow to find out what to do for proper detection.
+;; I scoured the source and haven't found the switch yet.
+;; It doesn't hurt to do this no matter.
+
+;; Archive mode is a bit bizarre. So we have to do this.
+;; Comic reader mode is suitable only for specially formatted data.
+(put 'comic-reader-mode 'mode-class 'special)
+
+
 ;; Need a keymap with quit and open to visit pages.
 ;; just in case someone ends up in the comic-reader buffer.
 (define-keymap :keymap comic-reader-mode-map
-  "q" #'comic-reader-quit)
-
+  "q" #'comic-reader-quit
+  "c" #'comic-reader-open-pages)
 
 (define-derived-mode comic-reader-page-mode
   image-mode
@@ -332,14 +349,11 @@ For reading .cbz and .cbr files.")
 Sets their margins. Also sets the archive-buffer so that the image
 buffer can ask the comic-reader to do things like paging. This is the
 equivalent to Archive-mode's superior buffer variable."
-  ;; Hopefully we can set the margins and the images
-  ;; will resize accordingly. Then it can just be a setting.
 
-  ;; Have to get a local var so we can put it
-  ;; in the other buffers.
-  (let ((arc-buffer comic-reader-archive-buffer))
+  (when (not (get-buffer comic-reader-left-buffer-name))
     (setq comic-reader-left-buffer
-          (get-buffer-create comic-reader-left-buffer-name))
+          (get-buffer-create comic-reader-left-buffer-name)))
+  (when (not (get-buffer comic-reader-right-buffer-name))
     (setq comic-reader-right-buffer
           (get-buffer-create comic-reader-right-buffer-name))))
 
@@ -384,6 +398,7 @@ Create the page buffers and display the covers."
               comic-reader-right-buffer-name
               (format comic-reader-right-buffer-name-fmt
                       comic-reader-archive-name))
+
   (comic-reader-create-buffers)
   (comic-reader-display-covers))
 
@@ -463,6 +478,13 @@ Uses `comic-reader-current-index' by default."
 
 
 ;;-------------------------------- Keybind functions.
+
+(defun comic-reader-open-pages ()
+  "From the comic-reader-mode buffer, show the pages of the current position.
+Creates the buffers if they don't exist already."
+  (let ((index (comic-reader-normalize-index (archive-get-lineno))))
+    (comic-reader-create-buffers)
+    (comic-reader-load-page-buffers index)))
 
 ;; open should kill any page buffers it has and start
 ;; over from scratch with the current file.
