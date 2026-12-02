@@ -6,7 +6,7 @@
 ;; Package-Requires: ((emacs "29.1"))
 ;; Keywords: convenience, multimedia
 ;; URL: https://codeberg.org/ZeniesQis/
-;; Version: 0.1
+;; Version: 0.2
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; separator: -
 ;;
@@ -36,31 +36,31 @@
 ;; There will likely be more features, like save last position, but
 ;; that remains to be seen.
 
-;; As I have increased my understanding of how Archive-mode and Image-mode
-;; work together, I think this can be simplified. What is really needed
-;; is a comic-reader mode that does almost nothing, except hold that
-;; context in an Archive-mode. Then an image mode, that will ask for
-;; and display two images at a time and keeping them paired properly
-;; for a two page view. It should reuse it's two buffers. I think,
-;; but that is not how the mechanism works. It does at least seem
-;; to kill the old buffers. Maybe I should just let it. and somehow
-;; keep track of right and left, or first and second...
+;; Comic reader short-circuits the way Archive-mode works with image-mode.
+;; They use the displayed buffer of the archive contents to do regex searches
+;; in order to find the next and previous file. It is a very loose connection.
 
-;; I guess that'll be the first refactor once this is mostly working.
-;; It'll probably mostly be deleting things.
+;; Comic-reader has the archive-buffer, but instead uses `archive-files' directly.
+;; `archive-files' is a list of file descriptors, which is all that is needed
+;; to extract and display their contents.
 
-;; One problem with the way next image works is that no one really
-;; keeps track of the position. It's all by regular expression.
-;; find the current file in the list, and move forward or back
-;; so many entries. Kill the display buffer and create a new one.
-;; It could be done, but I think it could be a poor experience.
-;; comic reader is specifically for cbz and cbr files. maybe it would
-;; be nice to display 2 consecutive images from a dired, or tar file,
-;; but thats not the same as reading a book. Especially not a graphic
-;; novel where alignment and matching of pages is really important.
+;; Comic-reader keeps a current index into this list for very concise control
+;; over paging. Another difference is is that Archive-mode creates a new buffer
+;; for every image displayed. Comic reader keeps two buffers one for the left and
+;; and another for the right, and it reuses them with every page turn.
+;; Each of the page buffers is given a few of it's own local variables so that it can
+;; locate the original comic-reader buffer when it needs a new image.
 
-;; One thing I think could be nice is to populate imenu or speedbar
-;; so that a list of pages could be displayed to the side.
+;; Page turning keeps the pages in sync so they should always match. Going
+;; past either the beginning or end wraps to other end.
+
+;; Image-mode features such as transformations all work as usual. Manipulating
+;; the archive is not possible.
+
+;; The way I use comic-reader is through Dired. I Browse my Bande Dessinée looking
+;; for what I want to read and I open them. I'm instantly presented with
+;; the front and back cover side by side. I can then use 'n' and 'p' to navigate
+;; through the pages and press 'q' when I want to quit.
 
 ;;; Code:
 
@@ -81,9 +81,6 @@
 
 (defvar comic-reader-archive-buffer nil
   "The buffer of the archive and all the local variables we need.")
-
-(defvar comic-reader-archive-buffer-name nil
-  "The name of the archive buffer.")
 
 (defvar comic-reader-page-archive-buffer nil
   "The archive buffer for the pages. Set locally in each page buffer.
@@ -116,8 +113,8 @@ more normal circumstances.")
   "The margin on the outside edge of the right page buffer.")
 
 (defvar comic-reader-page-image-name nil
-  "This is a local variable in the page buffers holding the image file
-name.")
+  "This is a local variable in the page buffers.
+It holds the image file name.")
 
 ;; Not sure how this is going to work yet. Need to
 ;; figure it out first. Lots of Manga is still read from
@@ -131,14 +128,13 @@ for BD or Manga.")
   "The filename associated with the archive buffer.")
 
 (defvar comic-reader-page-offset nil
-  "Shifts the page index to be even instead of odd. This allows
-for proper viewing if the archive has misaligned or missing
-pages such that the left and right pages are not properly matched.
-Can be toggled interactively.")
+  "Shifts the page index to be even instead of odd.
+This allows for proper viewing if the archive has misaligned or missing
+pages such that the left and right pages are not properly matched. Can
+be toggled interactively.")
 
 (defvar comic-reader-left-page-alist
-  '(
-    ;; "\\*comic-reader-right.*\\*"
+  '(;; "\\*comic-reader-right.*\\*"
 
     (display-buffer-reuse-window
      display-buffer-in-previous-window
@@ -155,13 +151,11 @@ Can be toggled interactively.")
     ;; (window-width .  1.0)
     ;; (window-parameters . ((split-window . #'ignore)))
     )
-  "A display-alist to control the placement and size of the
-the left-page buffer window. The buffer is displayed with
-the function `display-buffer-in-direction'.")
+  "A display-alist for the left-page buffer window.
+The buffer is displayed with the function `display-buffer-in-direction'.")
 
 (defvar comic-reader-right-page-alist
-  '(
-    ;; "\\*comic-reader-right.*\\*"
+  '(;; "\\*comic-reader-right.*\\*"
 
     (display-buffer-reuse-window
      display-buffer-in-previous-window
@@ -178,9 +172,10 @@ the function `display-buffer-in-direction'.")
     ;;(window-width .  1)
     ;;(window-parameters . ((split-window . #'ignore)))
     )
-  "A display-alist to control the placement and size of the
-the right-page buffer window. The buffer is displayed with
-the function `display-buffer-in-direction'.")
+  "A display-alist for the right-page buffer window.
+The buffer is displayed with the function `display-buffer-in-direction'.
+
+Not currently in use.")
 
 ;; archive-files is the list of file-entry descriptors.
 ;; archive-get-descr aref with index to get the descriptor during
@@ -211,29 +206,16 @@ The BUFFER-NAME is the target buffer for the image to be inserted.
 archive."
 
   (let* ((ename (archive--file-desc-ext-file-name descriptor))
-         (iname (archive--file-desc-int-file-name descriptor))
+         ;; (iname (archive--file-desc-int-file-name descriptor))
          ;; ;; What to do here. Do we have the archive buffer?
          ;; We shouldn't need it. We passed in the descriptor.
          ;; The target buffer needs it. But we put it there when
          ;; we created it and we reuse them.
-         ;; (archive-buffer (current-buffer))
-
-         (arcdir default-directory)
-
          ;; We know our archive name.
          (archive comic-reader-archive-file-name)
 
-         (arcname (file-name-nondirectory archive))
-
-         ;;(bufname (concat (file-name-nondirectory iname) " (" arcname ")"))
-
          ;; this builds the extractor function name for the archive type.
-         (extractor (archive-name "extract"))
-
-         ;; Members with file names which aren't valid for the
-         ;; underlying filesystem, are treated as read-only.
-         (read-only-p (or archive-read-only
-                          (string-match file-name-invalid-regexp ename))))
+         (extractor (archive-name "extract")))
 
     ;; do the work.
     ;; check to see if it's remote.
@@ -243,8 +225,6 @@ archive."
 
     ;; Put it in our left or right buffer.
     (with-current-buffer buffer-name
-      ;; (setq default-directory arcdir)
-
       ;; Image buffers have read-only properties.
       ;; This was tricky to find. I might be cheating
       ;; It is so we can reuse the same two buffers.
@@ -262,8 +242,6 @@ archive."
 
           (progn
             (set-buffer-modified-p nil)
-            ;; dont kill our page buffer.
-            ;;(kill-buffer buffer))
 
             ;; It's going to try to uncompress the entry
             ;; and load it. An archive in the archive.
@@ -287,8 +265,7 @@ archive."
         (comic-reader-page-mode)
         ;; do this after the mode or it gets wiped.
         ;; give it it's name so it knows who it is.
-        (setq-local comic-reader-page-image-name (string-replace "/" "-" ename)))
-      (archive-maybe-update t))))
+        (setq-local comic-reader-page-image-name (string-replace "/" "-" ename))))))
 
 ;; Archive mode behaves like a directory.
 ;; when an image is loaded from it, image-mode is the mode
@@ -298,14 +275,14 @@ archive."
 ;; It can do this because it is given a superior-buffer which is the
 ;; the archive buffer.
 
-;; Comic reader is specifically for .cbz and cbr files. I don't think
-;; it needs to work for directories and what not
+;; image mode uses the function `archive-next-file-displayer' to
+;; find the next or previous file.  Comic reader is much simpler and
+;; more direct
 
-;; If we could just pass in an index and target buffer for the file we
-;; wanted, that could eliminate a lot if this up here. I think that
-;; could be simpler. Or maybe it is exactly the same... Still
-;; getting to know this thing with no comments or docstrings.
-;; Learning more about how image mode works would help.
+;; Comic reader is specifically for .cbz and cbr files. I don't think
+;; it needs to work for directories and what not. Maybe it could be
+;; replaced with an image mode that has a two-page layout. But it seems
+;; like a messy idea.
 
 (add-to-list 'auto-mode-alist '("\\.\\(cbr\\)\\'" . comic-reader-mode))
 (add-to-list 'auto-mode-alist '("\\.\\(cbz\\)\\'" . comic-reader-mode))
@@ -323,7 +300,7 @@ For reading .cbz and .cbr files."
 ;; I scoured the source and haven't found the switch yet.
 ;; It doesn't hurt to do this no matter.
 
-;; Archive mode is a bit bizarre. So we have to do this.
+;; Archive mode is a bit bizarre. So we do this the same way.
 ;; Comic reader mode is suitable only for specially formatted data.
 (put 'comic-reader-mode 'mode-class 'special)
 
@@ -400,7 +377,6 @@ Create the page buffers and display the covers."
               comic-reader-archive-name (file-name-nondirectory
                              comic-reader-archive-file-name)
               comic-reader-archive-buffer (current-buffer)
-              comic-reader-buffer-name (buffer-name (current-buffer))
               comic-reader-end-index (1- (length archive-files))
               comic-reader-left-buffer-name
               (format comic-reader-left-buffer-name-fmt
@@ -477,8 +453,9 @@ Uses `comic-reader-current-index' by default."
   (setq comic-reader-last-index comic-reader-current-index)
   (setq comic-reader-current-index index))
 
-
 ;;-------------------------------- Keybind functions.
+;; these are the base functions to be used
+;; in comic-reader-mode if desired.
 
 (defun comic-reader-open-pages ()
   "From the comic-reader-mode buffer, show the pages of the current position.
@@ -486,16 +463,6 @@ Creates the buffers if they don't exist already."
   (let ((index (comic-reader-normalize-index (archive-get-lineno))))
     (comic-reader-create-buffers)
     (comic-reader-load-page-buffers index)))
-
-
-;; open should kill any page buffers it has and start
-;; over from scratch with the current file.
-(defun comic-reader-open (index)
-  "Open the pages corresponding to index.
-
-Kills the current pages buffers and loads the new
-pages corresponding to the file descriptor at index"
-  nil)
 
 (defun comic-reader-toggle-page-offset ()
   "Turn the page-offset value on and off.
@@ -534,12 +501,12 @@ Sets the current-index accordingly"
 (defun comic-reader-goto-beginning ()
   "Display the first two pages after the cover in the page list."
   (interactive)
-  (comic-reader-goto-page 1))
+  (comic-reader-goto 1))
 
 (defun comic-reader-goto-end ()
   "Display the last two pages in the page list."
   (interactive)
-  (comic-reader-goto-page comic-reader-last-index))
+  (comic-reader-goto comic-reader-last-index))
 
 (defun comic-reader-quit ()
   "Quit and close all buffers and their windows."
@@ -552,7 +519,7 @@ Sets the current-index accordingly"
     (kill-buffer comic-reader-right-buffer))
   (kill-buffer (current-buffer)))
 
-;; For pages-mode.
+;; ------------------------------------- Functions for pages-mode.
 ;; These need to use with-current-buffer using the archive buffer.
 
 (defun comic-reader-page-save-as ()
@@ -563,7 +530,11 @@ Sets the current-index accordingly"
                 comic-reader-page-image-name
                 'confirm
                 comic-reader-page-image-name)))
-    (mark-whole-buffer)
+
+    ;; Create a region of the entire buffer.
+    (push-mark)
+    (push-mark (point-max) nil t)
+    (point-min)
     (write-region nil nil name)))
 
 (defun comic-reader-page-toggle-page-offset ()
@@ -614,7 +585,7 @@ Sets the current-index accordingly"
     ;; These two had the same window from find or dired...
     (kill-buffer comic-reader-right-buffer)
     ;; kill the archive/comic-reader buffer.
-    (kill-buffer comic-reader-buffer-name)))
+    (kill-buffer)))
 
 (provide 'comic-reader)
 ;;; comic-reader.el ends here
