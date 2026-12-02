@@ -106,10 +106,10 @@ more normal circumstances.")
 (defvar comic-reader-right-buffer nil
   "The right side page buffer.")
 
-(defvar comic-reader-left-page-left-margin 10
+(defvar comic-reader-left-page-left-margin 5
   "The margin on the outside edge of the left page buffer.")
 
-(defvar comic-reader-right-page-right-margin 10
+(defvar comic-reader-right-page-right-margin 5
   "The margin on the outside edge of the right page buffer.")
 
 (defvar comic-reader-page-image-name nil

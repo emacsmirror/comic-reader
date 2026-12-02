@@ -1,0 +1,392 @@
+\input texinfo    @c -*- texinfo -*-
+@c %**start of header
+@setfilename README.info
+@settitle 
+@documentencoding UTF-8
+@documentlanguage en
+@c %**end of header
+
+@dircategory Misc
+@direntry
+* (README).             .
+@end direntry
+
+@finalout
+@titlepage
+@title 
+@author Erica Lina Qi (Zenie) <EricaLinaQi@@posteo.com>
+@end titlepage
+
+@contents
+
+@ifnottex
+@node Top
+@top 
+@end ifnottex
+
+@menu
+* comic-reader::
+
+@detailmenu
+--- The Detailed Node Listing ---
+
+comic-reader
+
+* Introduction::
+* Overview::
+* Installation::
+* Configuration::
+* Display of the pages::
+* Modes::
+* Functions::
+* Summary::
+
+Introduction
+
+* Using Archive-mode::
+* The Comic Reader experience::
+
+Overview
+
+* Page buffers::
+
+Installation
+
+* System Requirements::
+
+Configuration
+
+* Margins::
+* page buffer name format::
+
+Display of the pages
+
+* Display-buffer-alist::
+
+Modes
+
+* Comic-reader::
+* Comic-reader-page::
+
+@end detailmenu
+@end menu
+
+@node comic-reader
+@chapter comic-reader
+
+A bande dessinée and comic book reader for books in @strong{cbz} and @strong{cbr} format.
+
+@menu
+* Introduction::
+* Overview::
+* Installation::
+* Configuration::
+* Display of the pages::
+* Modes::
+* Functions::
+* Summary::
+@end menu
+
+@node Introduction
+@section Introduction
+
+It is already possible to read cbz and cbr files@comma{} and flip through their
+pages using Emacs @samp{archive-mode} which automatically uses @samp{image-mode} for
+each page.
+
+However@comma{} to read graphic book of any sort@comma{} it is necessary to view it in a
+a two page format. Comic reader does that. It also creates a nicer experience
+than just looking through a directory of images in image mode.
+
+@menu
+* Using Archive-mode::
+* The Comic Reader experience::
+@end menu
+
+@node Using Archive-mode
+@subsection Using Archive-mode
+
+If you really just want to use @samp{Archive-mode} and @samp{Image-mode} this
+will get you there. If you want a nicer experience skip to the next section.
+
+This can already be done automatically to allow browsing directories of
+bande dessinée files with dired. The following will associate @samp{archive-mode}
+with all @strong{cbz} and @strong{cbr} files. It simply causes them to be unpacked and loaded
+into an archive buffer where they can then be opened and viewed one at a time.
+
+Note: for @strong{cbr} files the operating system must have @samp{unarchiver} or an equivalent
+package installed.
+
+@lisp
+(add-to-list 'auto-mode-alist '("\\.\\(cbr\\)\\'" . archive-mode))
+(add-to-list 'auto-mode-alist '("\\.\\(cbz\\)\\'" . archive-mode))
+@end lisp
+
+@node The Comic Reader experience
+@subsection The Comic Reader experience
+
+When you come across a @samp{.cbz} or @samp{.cbr} file and open it@comma{} you will be
+presented with two two side by side buffers displaying the front and
+back covers of the book. There are most of the @samp{Image-mode} keybindings
+available. Next and previous pages are bound to @samp{n} and @samp{p}. There is also a
+@samp{goto}@comma{} a @samp{goto-beginning} and @samp{goto-end}. Going past either end wraps around
+to other. Quitting either page with @samp{q} will kill the entire comic-reader
+and bring you back to where you were when you opened the book.
+
+@samp{Comic-reader} has two modes@comma{} @samp{Comic-reader-mode} derived from @samp{archive-mode}
+and @samp{comic-reader-page-mode} derived from @samp{image mode}. The
+@samp{comic-reader-mode} buffer looks exactly like @samp{archive-mode} but for the
+most part it is never seen.
+
+Comic reader automatically displays two pages side by side@comma{} each in
+@samp{comic-reader-page-mode} which over-rides the next and
+previous pages in image mode to communicate directly with
+@samp{Comic-reader-mode}.
+
+@node Overview
+@section Overview
+
+Comic-reader is basically @samp{archive-mode}. But rather than displaying
+the initial archive file list buffer@comma{} it immediately opens two new buffers
+one for the left page and one for the right. These pages initially have
+the first and last images in the buffers which are@comma{} with some reasonable
+consistency@comma{} the front and back covers of the book.
+
+The comic-reader/archive buffer remains in the background. The two page
+buffers know their parent buffer@comma{} all comic-reader functions switch to
+their parent buffer to execute. The comic-reader mode keeps a current
+index and accesses the file descriptor list directly. This is very
+different than the normal communication used by archive-mode and
+image-mode. Image mode gives a regular expression to the archive to find
+the next one. While this works@comma{} it would be messy to keep control over
+the page position in the archive while also displaying the two adjacent pages
+which belong to each other.
+
+@menu
+* Page buffers::
+@end menu
+
+@node Page buffers
+@subsection Page buffers
+
+There are two page buffers which are reused on each page turn. This is also
+very different from the archive-mode and image-mode mechanisim which creates
+a new buffer for every image.
+
+It doesn't actually matter which page is focused as they both call functions on
+the comic-reader-mode.  Quiting either of them will kill all three buffers.
+
+@node Installation
+@section Installation
+
+Comic-reader can be found here.
+@uref{https://codeberg.org/ZeniesQis/comic-reader.git}. I don't use
+Use-package@comma{} but I'm sure you know how to use it to get packages from
+remote repositories using @samp{package-vc} or @samp{straight} or whatever you like to
+use.
+
+I use @samp{package-vc-install} and @samp{package-vc-upgrade} semi-directly in my
+Emacs configuration.
+
+Once installed@comma{} if you don't use @samp{use-package} You'll need a require. That
+will set comic-reader as the mode for @strong{cbr} and @strong{cbz} files so it will
+automatically be used to view them.
+
+@menu
+* System Requirements::
+@end menu
+
+@node System Requirements
+@subsection System Requirements
+
+Emacs can manage @samp{CBZ} ie. zip files just fine on it's own.  @samp{CBR} files need
+some external help. The standard package for this on linux is @samp{Unarchiver}
+
+For Emacs to unpack @samp{CBR} files the operating system must have @samp{unarchiver}
+or an equivalent package installed. This package provides the commands
+@samp{lsar} and @samp{unar} which @samp{archive-mode} needs to unpack @samp{RAR} files.
+
+@node Configuration
+@section Configuration
+
+@menu
+* Margins::
+* page buffer name format::
+@end menu
+
+@node Margins
+@subsection Margins
+
+You might want to change the margins but the default of 5 seems to be
+reasonable on my small screen. If the images are displayed together in
+the middle with outside margins without cropping or making the images
+too small then the margin settings are probably good.
+
+@node page buffer name format
+@subsection page buffer name format
+
+If you want a different page buffer name there are two variables to set
+that if you like. These names are fairly easy to make a regex for. The
+name of the archive is the only argument given to the format.
+
+@lisp
+(define comic-reader-left-buffer-name-fmt "*comic-reader-left-%s*")
+(define comic-reader-right-buffer-name-fmt "*comic-reader-right-%s*")
+@end lisp
+
+The only variables that are useful and easy are the left
+and right margins of the page buffers. This squeezes the two images
+together. If they are too big the image starts being cropped.
+
+Otherwise@comma{} all you might need is a require if you are not using @samp{use-package}.
+
+@lisp
+(require 'comic-reader)
+
+(setq comic-reader-left-page-left-margin 5)
+(setq comic-reader-right-page-right-margin 5)
+@end lisp
+
+@node Display of the pages
+@section Display of the pages
+
+Page buffer display is tweaky@comma{} and you may have special needs or
+ways of working that the default behavior is not compatible.
+I use comic-reader in a fresh perspective showing only @samp{Dired}.
+
+I browse and and open books through @samp{Dired}. This leaves my entire
+screen open to display the two pages.  Comic-reader works great
+this way.  If I have too many windows open the pages display gets very
+cramped is not ideal.
+
+Comic-reader creates sub-windows from it's original@comma{} which means there just isn't
+enough space when there is already another window using half the screen.
+
+There are ways to modify the behavior if desired.
+
+More experimentation of how to display the windows is needed@comma{} but it
+does work reasonably given the space. I think that a good display buffer
+alist could fix this completely@comma{} but that is a rather personal thing for
+a package to be setting.
+
+It might be that a @samp{display-buffer-alist} entry could be written which
+could be then opted in or used as an example.
+
+@menu
+* Display-buffer-alist::
+@end menu
+
+@node Display-buffer-alist
+@subsection Display-buffer-alist
+
+Comic-reader has a @samp{display-buffer-alist} for each of the two pages.
+Only the right page alist is current used by the function
+@samp{display-buffer-in-direction}. The left page is displayed with
+@samp{switch-to-buffer} so that it reuses the current window@comma{} which is
+the @samp{comic-reader-buffer}.
+
+In any case another variable which you might want to modify are
+@samp{comic-reader-right-page-alist}.
+
+If you like using @samp{display-buffer-alist}  you may want to add entries there
+to better control how the windows are displayed.
+
+@enumerate
+@item
+@anchor{Buffer name formats}Buffer name formats
+
+
+The format of the page buffer names can be changed using the variables
+@samp{comic-reader-left-buffer-name-fmt} and
+@samp{comic-reader-right-buffer-name-fmt}. By default they are of the form@comma{} in
+left and right versions; @samp{*comic-reader-left-<archive-name>*}
+which should make for easy regular expressions in the @samp{display-buffer-alist}.
+@end enumerate
+
+@node Modes
+@section Modes
+
+@menu
+* Comic-reader::
+* Comic-reader-page::
+@end menu
+
+@node Comic-reader
+@subsection Comic-reader
+
+Comic-reader is derived from @samp{Archive-mode}. It adds two keybindings@comma{}
+one to quit@comma{} and the other to open comic pages at the current index.
+
+All that comic-reader actually does is stash away a few variables
+and create two new page buffers.  The basic functionality is just keeping
+a current index and putting images in the page buffers.
+
+To do that it has it's own version @samp{archive-mode-extract} which doesn't
+care about the buffer@comma{} or creating new buffers. It uses it's index to
+pull the file descriptors directly from the @samp{archive-files} list. It then
+extracts directly into the buffer name it was given.
+
+@node Comic-reader-page
+@subsection Comic-reader-page
+
+The @samp{Comic-reader-page-mode} is an @samp{image-mode} with different navigation
+functions. These functions use a locally defined variable@comma{}
+@samp{comic-reader-page-buffer-name} to execute their functions in the context
+of the @samp{comic-reader-buffer}. Otherwise the original @samp{image-mode} is left
+intact with the exception of file marking and unmarking which would
+only work in dired in any case.
+
+@node Functions
+@section Functions
+
+There are not many additional functions for the two modes. There are two
+versions of most of them. The original @samp{comic-reader-} functions@comma{} and the
+@samp{comic-reader-page-} which just call the comic-reader flavors.
+
+One special function is @samp{comic-reader-toggle-offset}. Although comic
+archives are usually consistent@comma{} it is possible that an image is missing
+somewhere along the way or that there is an extra one. This function
+offsets the index so that even numbered index pages are on the left
+instead of the right. I don't expect this will be used often@comma{} but it's
+important to have it if the pages are not matching correctly.
+
+@samp{Comic-reader-page-save-as} is another addition. It will save the current
+page buffer as an image@comma{} so if you decide to do any image
+transformations those can also be saved. The original comic archive is
+unaffected.
+
+@itemize
+@item
+save-as - save current image as a file.
+@item
+toggle-offset - shift the pages by one.
+@item
+next
+@item
+prev
+@item
+goto-beginning
+@item
+goto-end
+@item
+goto
+@item
+quit - kill all three buffers.
+@end itemize
+
+@node Summary
+@section Summary
+
+I've always used @samp{YACReader} to read my Bande Dessinée@comma{} but it's such
+a monolithic application. Comic-reader is super lightweight and easy.
+I can browse my collection the same way I do everything else@comma{} directly
+from Emacs.
+
+Comic reader is super simple@comma{} but it does what it needs to. Browsing my
+Bande Dessinée with Dired and reading @samp{.cbz} and @samp{.cbr} files is a
+pleasure.
+
+It's also pretty cool that image-mode transformations work@comma{} and that
+the images can be saved to a file external to the archive.
+
+@bye
