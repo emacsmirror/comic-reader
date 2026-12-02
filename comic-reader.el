@@ -342,7 +342,10 @@ For reading .cbz and .cbr files.")
   "j e" #'comic-reader-page-goto-end
   "j g" #'comic-reader-page-goto
   "q" #'comic-reader-page-quit
-  "C-c C-o" #'comic-reader-page-toggle-page-offset)
+  "C-c C-o" #'comic-reader-page-toggle-page-offset
+  "w" nil
+  "m" nil
+  "u" nil)
 
 (defun comic-reader-create-buffers ()
   "Create the two page buffers.
