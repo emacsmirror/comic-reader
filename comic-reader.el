@@ -115,6 +115,9 @@ more normal circumstances.")
 (defvar comic-reader-right-page-right-margin 10
   "The margin on the outside edge of the right page buffer.")
 
+(defvar comic-reader-page-image-name nil
+  "This is a local variable in the page buffers holding the image file
+name.")
 
 ;; Not sure how this is going to work yet. Need to
 ;; figure it out first. Lots of Manga is still read from
@@ -247,6 +250,7 @@ archive."
       ;; It is so we can reuse the same two buffers.
       (let ((inhibit-read-only t)) (erase-buffer))
 
+
       ;; Finally extract it.
       (if (null (archive--extract-file extractor archive ename))
 
@@ -280,8 +284,10 @@ archive."
             (setq buffer-saved-size (buffer-size)))
 
         ;; We don't want normal mode. We need comic-reader-page-mode
-        ;;(normal-mode)
-        (comic-reader-page-mode))
+        (comic-reader-page-mode)
+        ;; do this after the mode or it gets wiped.
+        ;; give it it's name so it knows who it is.
+        (setq-local comic-reader-page-image-name (string-replace "/" "-" ename)))
       (archive-maybe-update t))))
 
 ;; Archive mode behaves like a directory.
@@ -343,7 +349,8 @@ For reading .cbz and .cbr files.")
   "j g" #'comic-reader-page-goto
   "q" #'comic-reader-page-quit
   "C-c C-o" #'comic-reader-page-toggle-page-offset
-  "w" nil
+  "w" #'comic-reader-page-save-as
+  ;;"w" nil
   "m" nil
   "u" nil)
 
@@ -480,6 +487,7 @@ Creates the buffers if they don't exist already."
     (comic-reader-create-buffers)
     (comic-reader-load-page-buffers index)))
 
+
 ;; open should kill any page buffers it has and start
 ;; over from scratch with the current file.
 (defun comic-reader-open (index)
@@ -546,6 +554,17 @@ Sets the current-index accordingly"
 
 ;; For pages-mode.
 ;; These need to use with-current-buffer using the archive buffer.
+
+(defun comic-reader-page-save-as ()
+  "Save the current image as a file."
+  (interactive)
+  (let* ((name (read-file-name
+                "Save as: " nil
+                comic-reader-page-image-name
+                'confirm
+                comic-reader-page-image-name)))
+    (mark-whole-buffer)
+    (write-region nil nil name)))
 
 (defun comic-reader-page-toggle-page-offset ()
   "Turn the page-offset value on and off.

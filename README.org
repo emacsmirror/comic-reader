@@ -151,15 +151,8 @@ The =Comic-reader-page-mode= is an =image-mode= with different navigation
 functions. These functions use a locally defined variable,
 =comic-reader-page-buffer-name= to execute their functions in the context
 of the =comic-reader-buffer=. Otherwise the original =image-mode= is left
-intact.
-
-**** File association is broken for now.
-
-The fact that =comic-reader= has short-circuited the mechanism between the
-image and it's file, means that some =image-mode= functions are not happy.
-This should not be difficult to fix, but requires a bit of glue so that
-the same functionality can use the comic-reader's file descriptor rather
-than searching the buffer with a regex.
+intact with the exception of file marking and unmarking which would
+only work in dired in any case.
 
 ** Functions
 
@@ -174,6 +167,12 @@ the index so that even numbered index pages are on the left instead of
 the right. I don't expect this will be used often, but it's important to have
 it if the pages are not paging correctly.
 
+=Comic-reader-page-save-as= is another addition. It will save the current
+page buffer as an image, so if you decide to do any image
+transformations those can also be saved. The original comic archive
+is unaffected.
+
+- save-as - save current image as a file.
 - toggle-offset
 - next
 - prev
