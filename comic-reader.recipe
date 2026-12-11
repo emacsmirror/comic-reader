@@ -1,0 +1,3 @@
+(comic-reader
+ :fetcher codeberg
+ :repo "ZeniesQis/comic-reader.git")
