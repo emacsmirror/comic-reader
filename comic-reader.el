@@ -6,7 +6,7 @@
 ;; Package-Requires: ((emacs "29.1"))
 ;; Keywords: convenience, multimedia
 ;; URL: https://codeberg.org/ZeniesQis/
-;; Version: 0.3
+;; Version: 0.4
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 ;; separator: -
 ;;

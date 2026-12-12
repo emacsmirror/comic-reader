@@ -14,7 +14,7 @@
 @finalout
 @titlepage
 @title 
-@author Erica Lina Qi
+@author Erica Lina Qi (Zenie) <EricaLinaQi@@posteo.com>
 @end titlepage
 
 @contents
@@ -34,7 +34,7 @@ comic-reader
 
 * Introduction::
 * Overview::
-* Installation::
+* Installation.: Installation. 
 * Configuration::
 * Display of the pages::
 * Modes::
@@ -50,7 +50,7 @@ Overview
 
 * Page buffers::
 
-Installation
+Installation.
 
 * System Requirements::
 
@@ -79,7 +79,7 @@ A bande dessinée and comic book reader for books in @strong{cbz} and @strong{cb
 @menu
 * Introduction::
 * Overview::
-* Installation::
+* Installation.: Installation. 
 * Configuration::
 * Display of the pages::
 * Modes::
@@ -177,16 +177,13 @@ It doesn't actually matter which page is focused as they both call functions on
 the comic-reader-mode.  Quiting either of them will kill all three buffers.
 
 @node Installation
-@section Installation
+@section Installation.
 
-Comic-reader can be found here.
-@uref{https://codeberg.org/ZeniesQis/comic-reader.git}. I don't use
-Use-package@comma{} but I'm sure you know how to use it to get packages from
-remote repositories using @samp{package-vc} or @samp{straight} or whatever you like to
-use.
+GS-Rrepo is available on my @samp{Zelpa} package archive.
+Follow the directions here at @uref{https://zeniesqis.codeberg.page/zelpa/, ZeniesQis.codeberg.page/zelpa}
+to add it to your @samp{package-archives-alist}.
 
-I use @samp{package-vc-install} and @samp{package-vc-upgrade} semi-directly in my
-Emacs configuration.
+Then install as normal using @samp{package-install}@comma{} @samp{list-packages} or @samp{use-package}.
 
 Once installed@comma{} if you don't use @samp{use-package} You'll need a require. That
 will set comic-reader as the mode for @strong{cbr} and @strong{cbz} files so it will

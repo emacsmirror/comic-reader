@@ -76,16 +76,13 @@ a new buffer for every image.
 It doesn't actually matter which page is focused as they both call functions on
 the comic-reader-mode.  Quiting either of them will kill all three buffers.
 
-** Installation
+** Installation.
 
-Comic-reader can be found here.
-[[https://codeberg.org/ZeniesQis/comic-reader.git]]. I don't use
-Use-package, but I'm sure you know how to use it to get packages from
-remote repositories using =package-vc= or =straight= or whatever you like to
-use.
+GS-Rrepo is available on my =Zelpa= package archive.
+Follow the directions here at [[https://zeniesqis.codeberg.page/zelpa/][ZeniesQis.codeberg.page/zelpa]]
+to add it to your =package-archives-alist=.
 
-I use =package-vc-install= and =package-vc-upgrade= semi-directly in my
-Emacs configuration.
+Then install as normal using =package-install=, =list-packages= or =use-package=.
 
 Once installed, if you don't use =use-package= You'll need a require. That
 will set comic-reader as the mode for *cbr* and *cbz* files so it will
