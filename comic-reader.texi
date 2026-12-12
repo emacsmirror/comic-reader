@@ -179,7 +179,7 @@ the comic-reader-mode.  Quiting either of them will kill all three buffers.
 @node Installation
 @section Installation.
 
-GS-Rrepo is available on my @samp{Zelpa} package archive.
+Comic-reader is available from my @samp{Zelpa} package archive.
 Follow the directions here at @uref{https://zeniesqis.codeberg.page/zelpa/, ZeniesQis.codeberg.page/zelpa}
 to add it to your @samp{package-archives-alist}.
 
@@ -188,6 +188,10 @@ Then install as normal using @samp{package-install}@comma{} @samp{list-packages}
 Once installed@comma{} if you don't use @samp{use-package} You'll need a require. That
 will set comic-reader as the mode for @strong{cbr} and @strong{cbz} files so it will
 automatically be used to view them.
+
+@lisp
+(require 'comic-reader)
+@end lisp
 
 @menu
 * System Requirements::

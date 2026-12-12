@@ -78,7 +78,7 @@ the comic-reader-mode.  Quiting either of them will kill all three buffers.
 
 ** Installation.
 
-GS-Rrepo is available on my =Zelpa= package archive.
+Comic-reader is available from my =Zelpa= package archive.
 Follow the directions here at [[https://zeniesqis.codeberg.page/zelpa/][ZeniesQis.codeberg.page/zelpa]]
 to add it to your =package-archives-alist=.
 
@@ -87,6 +87,10 @@ Then install as normal using =package-install=, =list-packages= or =use-package=
 Once installed, if you don't use =use-package= You'll need a require. That
 will set comic-reader as the mode for *cbr* and *cbz* files so it will
 automatically be used to view them.
+
+#+begin_src elisp
+(require 'comic-reader)
+#+end_src
 
 *** System Requirements
 
